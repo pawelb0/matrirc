@@ -82,6 +82,18 @@ After upgrading matrirc, update the installed script with:
 matrirc install-irssi --force
 ```
 
+If Irssi runs under an AppArmor profile that blocks access to matrirc's state
+directory, start `matrirc run` from a shell or user service and enter these
+commands in Irssi:
+
+```text
+/set matrirc_autostart OFF
+/save
+```
+
+The helper waits for the daemon's IRC port and connects when it becomes
+available.
+
 The helper also displays reply IDs. For manual connections, run `matrirc run`
 yourself and use `/connect 127.0.0.1 6667`.
 

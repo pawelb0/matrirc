@@ -1,6 +1,7 @@
 use strict;
 use warnings;
 use Irssi;
+use Irssi::TextUI;
 use Time::Local qw(timegm);
 use vars qw($VERSION %IRSSI);
 
