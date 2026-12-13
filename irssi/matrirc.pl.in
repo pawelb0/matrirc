@@ -25,6 +25,8 @@ my $STATE_DIR = (defined $ENV{XDG_STATE_HOME} ? $ENV{XDG_STATE_HOME}
 my $LOG       = "$STATE_DIR/log";
 my $PID_FILE  = "$STATE_DIR/daemon.pid";
 
+Irssi::settings_add_bool('matrirc', 'matrirc_autostart', 1);
+
 # How often we re-check daemon health.
 my $POLL_MS     = 5000;
 # Minimum seconds between spawn attempts — guards against crash loops.
@@ -152,6 +154,10 @@ sub poll {
     my $alive = daemon_alive();
 
     if (!$alive) {
+        if (!Irssi::settings_get_bool('matrirc_autostart')) {
+            set_state('waiting', "matrirc: waiting for daemon at $HOST:$PORT");
+            return;
+        }
         set_state('down',
             "%Rmatrirc%n daemon is down (port $PORT unreachable). Restarting — log at $LOG");
         spawn_daemon();
@@ -356,11 +362,5 @@ Irssi::signal_add_last('script unload' => sub {
     return unless $script->{name} eq $IRSSI{name};
     stop();
 });
-
-# If the daemon is already running when we load, assume the user started it
-# externally; don't claim ownership.
-if (defined read_pid() && pid_is_alive(read_pid())) {
-    $spawned_by_us = 0;
-}
 
 start();
