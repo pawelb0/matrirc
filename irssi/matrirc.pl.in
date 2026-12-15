@@ -35,6 +35,8 @@ my $SPAWN_GRACE = 5;
 my $poll_id;
 my $spawn_cooldown = 0;
 my $initial_connect_done = 0;
+# Polls that have seen the daemon up before we issue our own `connect`.
+my $alive_polls = 0;
 my $last_state      = 'unknown';  # connected | starting | down | unknown
 my $unload_requested = 0;
 # Track whether this script spawned the current daemon, so we only stop it
@@ -53,16 +55,22 @@ sub daemon_alive {
     return 1;
 }
 
+sub is_matrirc_conn {
+    my $c = shift;
+    return 1 if defined $c->{chatnet} && lc($c->{chatnet}) eq 'matrirc';
+    return defined $c->{address} && $c->{address} eq $HOST && $c->{port} == $PORT;
+}
+
 sub have_irc_connection {
     for my $s (Irssi::servers()) {
-        return 1 if $s->{address} eq $HOST && $s->{port} == $PORT;
+        return 1 if is_matrirc_conn($s);
     }
     # Reconnecting/handshaking servers don't show up in servers() until
     # registration completes; check the reconnection queue too so we don't
     # fire a duplicate `connect matrirc` mid-handshake.
     if (defined &Irssi::reconnects) {
         for my $r (Irssi::reconnects()) {
-            return 1 if $r->{address} eq $HOST && $r->{port} == $PORT;
+            return 1 if is_matrirc_conn($r);
         }
     }
     return 0;
@@ -70,7 +78,7 @@ sub have_irc_connection {
 
 sub irc_connected {
     for my $s (Irssi::servers()) {
-        return 1 if $s->{address} eq $HOST && $s->{port} == $PORT && $s->{connected};
+        return 1 if is_matrirc_conn($s) && $s->{connected};
     }
     return 0;
 }
@@ -165,7 +173,15 @@ sub poll {
     }
 
     if (!$initial_connect_done) {
-        set_state('starting', 'matrirc: IRC port open, connecting');
+        # irssi autoconnects `-auto` servers before autorun scripts load, and
+        # a connection still in DNS/TCP setup is invisible to Perl (it sits in
+        # lookup_servers, which has no binding). Give it one poll to land in
+        # servers() or reconnects() before deciding to connect ourselves —
+        # otherwise we race it and get matrirc2.
+        if ($alive_polls++ < 1) {
+            set_state('starting', 'matrirc: IRC port open, connecting');
+            return;
+        }
         ensure_chatnet();
         Irssi::command("connect matrirc") unless have_irc_connection();
         $initial_connect_done = 1;
